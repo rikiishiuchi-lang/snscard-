@@ -3246,9 +3246,9 @@ function makeLens(bar, index, onPick) {
   }
   const nearest = px => { const c = centers(); let k = 0; c.forEach((cx, i) => { if (Math.abs(cx - px) < Math.abs(c[k] - px)) k = i; }); return k; };
   function draw() {
-    const stretch = Math.min(.32, Math.abs(v) / 2600);           // 速く動くほど横にのびる
+    const stretch = Math.min(.2, Math.abs(v) / 3200);           // 速く動くほど横にのびる
     const pull = Math.abs(ov) / w;                                 // 端の先まで引くと、その方向へ円がのびる
-    const sx = s * (1 + stretch) * (1 + pull), sy = s * (1 - stretch * .45) * (1 - Math.min(.22, pull * .3));
+    const sx = Math.min(1.7, s * (1 + stretch) * (1 + pull)), sy = s * (1 - stretch * .45) * (1 - Math.min(.22, pull * .3));
     const cx = x + ov / 2;
     lens.style.transform = `translate(${cx - w / 2}px,${top}px) scale(${sx.toFixed(4)},${sy.toFixed(4)})`;
     if (!magnify) return;
@@ -3261,13 +3261,18 @@ function makeLens(bar, index, onPick) {
     track.style.webkitMaskImage = mk; track.style.maskImage = mk;
   }
   function tick(t) {
-    const dt = Math.min(.032, last ? (t - last) / 1000 : .016); last = t;
+    const dt = Math.min(.05, last ? (t - last) / 1000 : .016); last = t;
+    /* 1/240 秒刻みに分けて計算する。iPhone の省電力モードなどで画面更新が 30 回/秒に落ちると、
+       一度に大きく進めた計算が発散して、円が消える・二重になる・伸びきる原因になっていた */
+    const n = Math.max(1, Math.ceil(dt * 240)), h = dt / n;
     const k = drag ? 900 : 380, c = 2 * Math.sqrt(k) * (drag ? .9 : .62);
-    v += (k * (tx - x) - c * v) * dt; x += v * dt;
     const ks = 520, cs = 2 * Math.sqrt(ks) * .5;
-    sv += (ks * (ts - s) - cs * sv) * dt; s += sv * dt;
     const ko = pressed ? 1400 : 420, co = 2 * Math.sqrt(ko) * (pressed ? 1 : .42);   // 離すとぷるんと戻る
-    ovv += (ko * (ovT - ov) - co * ovv) * dt; ov += ovv * dt;
+    for (let i = 0; i < n; i++) {
+      v += (k * (tx - x) - c * v) * h; x += v * h;
+      sv += (ks * (ts - s) - cs * sv) * h; s += sv * h;
+      ovv += (ko * (ovT - ov) - co * ovv) * h; ov += ovv * h;
+    }
     if (![x, v, s, sv, ov, ovv].every(Number.isFinite) || Math.abs(ov) > w * 2 || s > 2 || s < .5) { x = tx; v = 0; s = ts; sv = 0; ov = ovT; ovv = 0; }
     draw();
     if (Math.abs(tx - x) < .3 && Math.abs(v) < 4 && Math.abs(ts - s) < .002 && Math.abs(sv) < .01 && Math.abs(ovT - ov) < .2 && Math.abs(ovv) < 3) { x = tx; v = 0; s = ts; sv = 0; ov = ovT; ovv = 0; draw(); raf = 0; last = 0; return; }
@@ -3288,7 +3293,7 @@ function makeLens(bar, index, onPick) {
     if (!drag && Math.abs(e.clientX - startX) > 4) drag = true;
     const raw = local(e) / ratio(), c = centers(), lo = c[0], hi = c[c.length - 1];
     tx = clampX(raw);
-    const rubber = d => w * .9 * (1 - 1 / (d / w * .6 + 1));     // 引くほど重くなる
+    const rubber = d => w * .6 * (1 - 1 / (d / w * .6 + 1));     // 引くほど重くなる
     ovT = raw < lo ? -rubber(lo - raw) : raw > hi ? rubber(raw - hi) : 0;
     const k = nearest(tx); if (k !== hover) { hover = k; navigator.vibrate?.(6); }
     if (drag) { lens.classList.add('drag'); const t = items[k].dataset.tint || 'var(--blue)'; if (t !== tintNow) { tintNow = t; lens.style.setProperty('--lt', t); } }
