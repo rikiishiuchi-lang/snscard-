@@ -3305,7 +3305,7 @@ function makeLens(bar, index, onPick) {
     tx = centers()[k]; kick();
     if (k !== cur) { cur = k; onPick(k); }
   };
-  bar.addEventListener('pointerup', end); bar.addEventListener('pointercancel', end); bar.addEventListener('lostpointercapture', end);
+  bar.addEventListener('pointerup', end); bar.addEventListener('pointercancel', end); bar.addEventListener('lostpointercapture', e => { if (e.target === bar) end(e); });   // ボタン側の捕捉解除が泡立って来ても無視する (iPhone)
   bar.addEventListener('touchmove', e => { if (pressed) e.preventDefault(); }, {passive: false});
   /* キーボード (Enter/Space) は通常のクリックとして届く */
   items.forEach((b, i) => b.addEventListener('click', e => { if (e.detail === 0 && i !== cur) { cur = i; onPick(i); api.moveTo(i); } }));
