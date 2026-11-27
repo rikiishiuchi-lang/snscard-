@@ -2911,6 +2911,7 @@ function qrInner() {
   const label = l ? `<span class="ltile">${icon(l.p)}</span>${esc(P[l.p].n)}` : `<span class="ltile">${CARD_ICON}</span>Contact`;
   return `<div class="slabel" style="color:${isLight(card.accent) ? '#000' : '#fff'}">${label}</div><div class="qr">${qrSvg(payload, l ? 'M' : 'L')}</div>`;
 }
+const copyLabel = () => { const l = card.links.find(x => x.id === sel); return l ? (urlOf(l) && /^https?:/.test(urlOf(l)) ? 'リンクをコピー' : `${P[l.p].n} をコピー`) : 'すべてテキストでコピー'; };
 function shareCaption() { const l = card.links.find(x => x.id === sel); return l ? `${esc(P[l.p].n)} だけを渡す` : '連絡先として渡す (すべての SNS 入り)'; }
 let shareLens = null;
 function renderShare() {
@@ -2930,7 +2931,7 @@ function renderShare() {
       ${card.likes.length ? `<p class="slikes">${card.likes.map(esc).join(' · ')}</p>` : ''}
       <div class="sbarwrap"><div class="sbar glass lensbar" id="sbar" role="group" aria-label="渡し方"><div class="track">${opts.map(btn).join('')}</div></div></div>
       <p class="sname2" id="sname2">${shareCaption()}</p>
-      <button class="copy" data-a="copytext">テキストでコピー</button>
+      <button class="copy" id="copyBtn" data-a="copytext">${copyLabel()}</button>
     </div>`;
   shareLens = makeLens($('sbar'), opts.indexOf(sel), i => setShare(shareOpts()[i], true));
 }
@@ -2939,6 +2940,7 @@ function setShare(id, fromLens) {
   sel = id; card.lastShare = id; save();
   const q = $('qrf'); if (!q) return renderShare();
   q.innerHTML = qrInner(); $('sname2').innerHTML = shareCaption();
+  const cb = $('copyBtn'); if (cb) { delete cb.dataset.label; cb.classList.remove('ok'); cb.textContent = copyLabel(); }
   const o = shareOpts();
   $('sbar').querySelectorAll('.track:not(.clone) .sb').forEach((b, i) => { const on = o[i] === id; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
   if (!fromLens) shareLens?.moveTo(o.indexOf(id));
@@ -3095,7 +3097,7 @@ let toastT = 0;
 function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('on'), 1800); }
 const dirty = () => draft && JSON.stringify(draft) !== original;
 function tryCancel() { if (dirty()) askConfirm('変更は保存されていません', '変更を破棄', '編集を続ける', closeSheets); else closeSheets(); }
-function flash(btn, text) { const old = btn.dataset.label || btn.textContent; btn.dataset.label = old; btn.textContent = text; btn.classList.add('ok'); setTimeout(() => { btn.textContent = old; btn.classList.remove('ok'); }, 1400); }
+function flash(btn, text) { const old = btn.dataset.label || btn.textContent; btn.dataset.label = old; btn.textContent = text; btn.classList.add('ok'); setTimeout(() => { btn.textContent = btn.id === 'copyBtn' ? copyLabel() : old; delete btn.dataset.label; btn.classList.remove('ok'); }, 1400); }
 async function copy(text, btn) { try { await navigator.clipboard.writeText(text); if (btn) flash(btn, 'コピーしました'); } catch { if (btn) flash(btn, 'コピーできませんでした'); } }
 function openEdit() {
   $('page').classList.remove('on'); $('editMain').classList.remove('pushed'); pageKind = null; ageOpen = false; menuOpen = false;
@@ -3167,7 +3169,11 @@ document.addEventListener('click', e => {
     save(); renderHome(); sel = pickInitialShare(); renderShare(); openSheet(shareEl);
   }
   else if (a === 'copyval') copy(v, null);
-  else if (a === 'copytext') copy([card.name, ...card.links.map(l => `${P[l.p].n}: ${urlOf(l) || l.v}`)].join('\n'), b);
+  else if (a === 'copytext') {
+    /* 選んでいる SNS だけをコピー。「まとめて」のときだけ全部 */
+    const l = card.links.find(x => x.id === sel), u = l && urlOf(l);
+    copy(l ? (u && /^https?:/.test(u) ? u : l.v.trim()) : [card.name, ...card.links.map(x => `${P[x.p].n}: ${urlOf(x) || x.v}`)].join('\n'), b);
+  }
 });
 $('scrim').addEventListener('click', () => { if (shareEl.classList.contains('on') || setEl.classList.contains('on')) closeSheets(); else if (editEl.classList.contains('on')) tryCancel(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { if ($('confirm').classList.contains('on')) { $('confirm').classList.remove('on'); onConfirm = null; } else if (shareEl.classList.contains('on') || setEl.classList.contains('on')) closeSheets(); else if (pageKind) closePage(); else if (editEl.classList.contains('on')) tryCancel(); } });
@@ -3238,7 +3244,9 @@ function makeLens(bar, index, onPick) {
     inner.style.transformOrigin = `${cx}px ${top + h / 2}px`;
     inner.style.transform = `translate(${w / 2 - cx}px,${-top}px) scale(${(m / sx).toFixed(4)},${(m / sy).toFixed(4)})`;
     const half = w * sx / 2 - 1, ox = track.offsetLeft;
-    track.style.setProperty('--l', (cx - half - ox) + 'px'); track.style.setProperty('--r', (cx + half - ox) + 'px');
+    const l0 = (cx - half - ox).toFixed(1), r0 = (cx + half - ox).toFixed(1);
+    const mk = `linear-gradient(90deg,#000 ${l0}px,transparent ${+l0 + 2}px,transparent ${r0 - 2}px,#000 ${r0}px)`;
+    track.style.webkitMaskImage = mk; track.style.maskImage = mk;
   }
   function tick(t) {
     const dt = Math.min(.032, last ? (t - last) / 1000 : .016); last = t;
@@ -3280,6 +3288,7 @@ function makeLens(bar, index, onPick) {
     if (k !== cur) { cur = k; onPick(k); }
   };
   bar.addEventListener('pointerup', end); bar.addEventListener('pointercancel', end);
+  bar.addEventListener('touchmove', e => { if (pressed) e.preventDefault(); }, {passive: false});
   /* キーボード (Enter/Space) は通常のクリックとして届く */
   items.forEach((b, i) => b.addEventListener('click', e => { if (e.detail === 0 && i !== cur) { cur = i; onPick(i); api.moveTo(i); } }));
   bar.addEventListener('keydown', e => {
@@ -3365,6 +3374,9 @@ const lowTrans = matchMedia('(prefers-reduced-transparency: reduce)');
 const lowMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const refract = chromium && !lowTrans.matches;
 root.classList.toggle('lg-refract', refract);
+
+/* iPhone の Safari は、タッチの処理がひとつもないと :active (押してふくらむ) を出さない */
+document.addEventListener('touchstart', () => {}, {passive: true});
 
 /* ---- 2) 押した所の光 ---- */
 const LIT = '.gbtn,.big,.setbtn,.cbtn';
